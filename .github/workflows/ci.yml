@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar
+        run: pip install -e ".[dev]"
+
+      - name: Tests
+        # Los tests no tocan Mongo: usan una base falsa en memoria y las
+        # variables de aqui. Sin esto, la config leeria el .env que no existe
+        # en el runner y fallaria por un secreto ausente.
+        env:
+          APP_ENV: test
+          JWT_SECRET: secreto-solo-para-ci-con-largo-suficiente-32
+          MONGO_URI: mongodb://localhost:27017
+          MONGO_DB: hansei_test
+          RATE_LIMIT_ENABLED: "false"
+        run: pytest -q

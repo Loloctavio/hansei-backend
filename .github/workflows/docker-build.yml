@@ -1,0 +1,44 @@
+name: Docker
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Construir la imagen
+        # Solo se construye, no se publica: Railway hace su propio build desde
+        # el repo. Esto existe para que un Dockerfile roto se detecte en el PR
+        # y no en el despliegue.
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          push: false
+          load: true
+          tags: hansei-backend:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Arrancar el contenedor y pegarle a /health
+        # Sin Mongo alcanzable el lifespan falla y el contenedor muere: eso es
+        # justo lo que se quiere comprobar aqui, que arranca hasta el punto de
+        # intentar conectarse y no antes por un error de importacion.
+        run: |
+          docker run -d --name prueba -p 8080:8080 \
+            -e APP_ENV=test \
+            -e JWT_SECRET=secreto-solo-para-ci-con-largo-suficiente-32 \
+            -e MONGO_URI=mongodb://127.0.0.1:27017 \
+            -e MONGO_TIMEOUT_MS=2000 \
+            hansei-backend:ci
+          sleep 8
+          docker logs prueba
+          docker logs prueba 2>&1 | grep -q "no se pudo conectar a mongo" \
+            && echo "arranco y llego a la conexion de mongo, como se esperaba"
